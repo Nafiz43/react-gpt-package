@@ -297,3 +297,34 @@ def count_mentions(terms, texts) -> Counter:
             if term in text:   # cheap pre-check before the regex
                 counts[term] += len(pat.findall(text))
     return counts
+
+
+# ---------------- co-mention networks ----------------
+GENE_SYMBOL_RE = re.compile(r"\b[A-Z][A-Z0-9-]{2,}\b")
+# Upper-case tokens that are gene symbols but in papers are mostly acronyms or words.
+AMBIGUOUS_SYMBOLS = frozenset({
+    "HGS", "CAT", "SET", "MAX", "REST", "CAST", "IMPACT", "SHE", "WAS", "PIGS", "CEL", "GAN",
+    "CAN", "ACE", "TAT", "SCD", "ARC", "ATP", "COX", "MRI", "PET", "CT", "AIM", "CAP", "MAL",
+    "STAR", "TEC", "SRI", "ROC", "CLOCK", "MARS", "SPR", "PAH", "CRP", "BMI", "HR", "DAP",
+    "NHS", "FAS", "PDF", "TIME", "MET1", "IDS", "ICE", "SDS", "VIP", "SI", "GC", "CS", "MS"})
+UNIT_SPLIT = {"sentence": r"(?<=[.;!?])\s+|\n+", "paragraph": r"\n\s*\n"}
+
+
+def co_mentions(texts, terms, unit="sentence", context=None, token_re=GENE_SYMBOL_RE):
+    """Term pairs named together in one text unit.
+
+    Returns {(a, b): set of text indices} with a < b. `unit` is "sentence" or "paragraph";
+    `context` is an optional regex a unit must match to count (e.g. "surviv|prognos").
+    Terms are found as tokens of `token_re` (default: gene-symbol-like upper-case tokens)."""
+    terms = set(terms)
+    ctx = re.compile(context, re.I) if context else None
+    pairs = {}
+    for i, text in enumerate(texts):
+        for part in re.split(UNIT_SPLIT[unit], text):
+            if ctx and not ctx.search(part):
+                continue
+            hit = sorted(set(token_re.findall(part)) & terms)
+            for a in range(len(hit)):
+                for b in range(a + 1, len(hit)):
+                    pairs.setdefault((hit[a], hit[b]), set()).add(i)
+    return pairs

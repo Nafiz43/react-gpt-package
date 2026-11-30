@@ -562,6 +562,11 @@ class AlgorithmTests(unittest.TestCase):
         self.assertEqual(truncate_at_references("a reference genome"), "a reference genome")
         self.assertEqual(cap_words("a b  c", 2), "a b")
         self.assertEqual(count_mentions(["ABCG2", "HGS"], ["_ABCG2_ ABCG21 ABCG2-x HGSOC HGS"]), {"ABCG2": 2, "HGS": 1})
+        from react_gpt.text import co_mentions
+        texts = ["TP53 and BRCA1 predict survival. KRAS alone.", "TP53 with BRCA1.\n\nKRAS and TP53 here."]
+        self.assertEqual(co_mentions(texts, {"TP53", "BRCA1", "KRAS"}), {("BRCA1", "TP53"): {0, 1}, ("KRAS", "TP53"): {1}})
+        self.assertEqual(co_mentions(texts, {"TP53", "BRCA1", "KRAS"}, context="surviv"), {("BRCA1", "TP53"): {0}})
+        self.assertEqual(co_mentions(["TP53 x.\nBRCA1 y."], {"TP53", "BRCA1"}, unit="paragraph"), {("BRCA1", "TP53"): {0}})
 
     def test_explorer_keyword_only(self):
         from react_gpt.explorer import build_explorer

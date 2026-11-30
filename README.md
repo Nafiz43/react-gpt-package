@@ -151,7 +151,7 @@ The building blocks of `react-gpt run` also work on their own, so other projects
 | `react_gpt.models.ModelClient` | One call for every provider (`qwen3:32b`, `openai:gpt-5-nano`, `anthropic:...`) with on-disk cache, bounded retries and error logs. `ask(model, prompt, "json", schema=...)` returns any JSON object; a JSON schema constrains the output (Ollama `format`, OpenAI strict schema, Anthropic output format). |
 | `react_gpt.corpus.read_pdf`, `pdf_title` | PDF to Markdown with OCR fallback for scanned PDFs (macOS) and a title from metadata or the largest font on page 1 |
 | `react_gpt.preprocess` | A folder of PDFs to cleaned, numbered Markdown (`1.md`, `2.md`, ...) with a stable `_index.json`; `python -m react_gpt.preprocess PAPERS OUT` |
-| `react_gpt.text` | `postprocess` (removes font garbage, page numbers, headers and footers, false table rows, and References and other trailing sections), `truncate_at_references`, `cap_words`, `word_count`, `count_mentions` |
+| `react_gpt.text` | `postprocess` (removes font garbage, page numbers, headers and footers, false table rows, and References and other trailing sections), `truncate_at_references`, `cap_words`, `word_count`, `count_mentions`, and `co_mentions` (term pairs named in the same sentence or paragraph, optionally only in text that matches a regex, for co-mention networks) |
 | `react_gpt.explorer` | A self-contained searchable network page of findings and their groups, with keyword search and baked-embedding semantic search; `python -m react_gpt.explorer FINDINGS.csv OUT.html` |
 | `react_gpt.storage` | Atomic `write_json`/`write_text`/`write_csv` and `digest` for content-addressed caches |
 
