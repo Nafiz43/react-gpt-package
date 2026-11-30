@@ -4,7 +4,7 @@ ReACT-GPT extracts evidence-based recommendations from research literature. Seve
 
 Models can run locally through [Ollama](https://ollama.com/) or remotely through Anthropic, OpenAI, or Typesafe Jev.
 
-> **License: noncommercial research and education only.** ReACT-GPT is not open source. You may install and run the unmodified software for noncommercial research and education. Modifying, redistributing, or using it commercially requires written permission from UC Davis. **Publications that use ReACT-GPT must cite it** (see [Citation](#citation)). Full terms: [LICENSE](https://github.com/Nafiz43/react-gpt-package/blob/main/LICENSE).
+> **License: noncommercial research and education only.** ReACT-GPT is not open source. You may install and run the unmodified software for noncommercial research and education. Modifying, redistributing, or using it commercially requires written permission from UC Davis. **Publications that use ReACT-GPT must cite it** (see [Citation](#citation)). Full terms: [LICENSE](https://github.com/Nafiz43/react-gpt-package/blob/main/LICENSE). **Patent pending** (UC Case No. 2025-425; see [Patents](#patents-and-invention-disclosure)).
 
 ## Install
 
@@ -171,6 +171,19 @@ Citing ReACT-GPT is a condition of the license. Cite it as:
 ```
 
 Machine-readable metadata: [CITATION.cff](https://github.com/Nafiz43/react-gpt-package/blob/main/CITATION.cff).
+
+## Patents and invention disclosure
+
+ReACT-GPT implements an invention disclosed to the UC Davis Technology Transfer Office (InnovationAccess) as **UC Case No. 2025-425**, "Using AI to Find Evidence-Based Actions to Achieve Modelable Goals" (Record of Invention received September 4, 2024; inventors Vladimir Filkov and Nafiz Imtiaz Khan).
+
+**Patent pending:**
+
+| Application | Filed | Title |
+| --- | --- | --- |
+| U.S. Provisional No. 63/841,126 | July 9, 2025 | Systems and Methods for Artificial Intelligence-Driven Evidence-Based Action |
+| U.S. Provisional No. 64/107,343 | July 8, 2026 | Systems and Methods for Artificial Intelligence-Driven Evidence-Based Action |
+
+The license grants no patent rights (LICENSE, Sections 5 and 6). For a patent or commercial license, contact the office below and cite UC Case No. 2025-425.
 
 ## Permissions
 
