@@ -43,11 +43,8 @@ try:
 except ImportError:
     HAS_NP = False
 
-try:
-    from sentence_transformers import SentenceTransformer
-    HAS_ST = True
-except ImportError:
-    HAS_ST = False
+import importlib.util
+HAS_ST = importlib.util.find_spec("sentence_transformers") is not None   # imported lazily: it loads torch
 
 
 REQUIRED_COLUMNS = [
