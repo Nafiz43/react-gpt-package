@@ -39,21 +39,35 @@ Authors: Nafiz Imtiaz Khan and Vladimir Filkov, University of California, Davis.
    Software. No other rights or licenses, express or implied, including any
    patent license, are granted, whether by estoppel or otherwise.
 
-6. Third-party services. The Software can send text you provide to third-party
+6. Patent and invention disclosure notice. The Software implements an
+   invention disclosed to the UC Davis Technology Transfer Office
+   (InnovationAccess) as UC Case No. 2025-425, "Using AI to Find
+   Evidence-Based Actions to Achieve Modelable Goals" (Record of Invention
+   received September 4, 2024; inventors Vladimir Filkov and Nafiz Imtiaz
+   Khan). Patent pending: U.S. Provisional Patent Application No. 63/841,126,
+   filed July 9, 2025, and U.S. Provisional Patent Application No.
+   64/107,343, filed July 8, 2026, both titled "Systems and Methods for
+   Artificial Intelligence-Driven Evidence-Based Action". This license grants
+   no right or license under these applications, under any application that
+   claims priority to them, or under any patent that issues from them (see
+   Section 5). Direct licensing inquiries to the office in Section 4 and cite
+   UC Case No. 2025-425.
+
+7. Third-party services. The Software can send text you provide to third-party
    model providers that you configure. Your use of those services is governed
    by their terms; The Regents are not responsible for them.
 
-7. Termination. This license terminates automatically if you breach any of its
+8. Termination. This license terminates automatically if you breach any of its
    terms. On termination you must stop using and delete all copies of the
    Software.
 
-8. Disclaimer. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+9. Disclaimer. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. ANY
    OUTPUT OF THE SOFTWARE IS A MODEL JUDGMENT AND IS NOT VERIFIED, CLINICAL, OR
    PROFESSIONAL ADVICE.
 
-9. Limitation of liability. IN NO EVENT SHALL THE REGENTS OR THE AUTHORS BE
+10. Limitation of liability. IN NO EVENT SHALL THE REGENTS OR THE AUTHORS BE
    LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF
    CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH
    THE SOFTWARE OR ITS USE.
