@@ -12,6 +12,8 @@ Python 3.10 or newer.
 
 ```bash
 python -m pip install "react-gpt[pdf,semantic]"
+# or straight from GitHub (a branch, tag or commit after @):
+python -m pip install "react-gpt[pdf,semantic] @ git+https://github.com/Nafiz43/react-gpt-package@main"
 ```
 
 | Extra | Adds |
@@ -139,6 +141,29 @@ Each output directory contains:
 Rerun the same command to resume: successful requests are reused, so nothing is paid for twice. A failed request stops the run after bounded retries and is never treated as an empty answer or a negative vote. Changing the corpus or configuration requires a new output directory.
 
 Recommendations are ranked sound-and-precise first, then sound only, precise only, and neither, with ties broken by model support and extraction confidence.
+
+## Use as a library
+
+The building blocks of `react-gpt run` also work on their own, so other projects can reuse them:
+
+| Module | Gives you |
+| --- | --- |
+| `react_gpt.models.ModelClient` | One call for every provider (`qwen3:32b`, `openai:gpt-5-nano`, `anthropic:...`) with on-disk cache, bounded retries and error logs. `ask(model, prompt, "json", schema=...)` returns any JSON object; a JSON schema constrains the output (Ollama `format`, OpenAI strict schema, Anthropic output format). |
+| `react_gpt.corpus.read_pdf`, `pdf_title` | PDF to Markdown with OCR fallback for scanned PDFs (macOS) and a title from metadata or the largest font on page 1 |
+| `react_gpt.preprocess` | A folder of PDFs to cleaned, numbered Markdown (`1.md`, `2.md`, ...) with a stable `_index.json`; `python -m react_gpt.preprocess PAPERS OUT` |
+| `react_gpt.text` | `postprocess` (removes font garbage, page numbers, headers and footers, false table rows, and References and other trailing sections), `truncate_at_references`, `cap_words`, `word_count`, `count_mentions` |
+| `react_gpt.explorer` | A self-contained searchable network page of findings and their groups, with keyword search and baked-embedding semantic search; `python -m react_gpt.explorer FINDINGS.csv OUT.html` |
+| `react_gpt.storage` | Atomic `write_json`/`write_text`/`write_csv` and `digest` for content-addressed caches |
+
+```python
+from react_gpt.config import Config
+from react_gpt.models import ModelClient
+
+client = ModelClient(Config(corpus=".", output="llm-cache", models=[], num_ctx=40960))
+reply = client.ask("openai:gpt-5-nano", "Extract the genes as JSON {\"genes\": []}:\n" + text, "json",
+                   schema={"type": "object", "properties": {"genes": {"type": "array", "items": {"type": "string"}}},
+                           "required": ["genes"], "additionalProperties": False})
+```
 
 ## Methodology and scope
 

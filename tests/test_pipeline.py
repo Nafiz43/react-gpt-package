@@ -489,6 +489,19 @@ class PipelineTests(unittest.TestCase):
         self.config.min_support = 2
         self.assertEqual(len(reconcile([article], pool, self.config, Metric(), .8)), 1)
 
+    def test_generic_json_kind_cached_and_checked(self):
+        client = ModelClient(self.config)
+        schema = {"type": "object", "properties": {"recommendations": {"type": "array"}}, "required": ["recommendations"]}
+        value = client.ask("family:a", "Return any JSON", "json", schema=schema)
+        self.assertEqual(value["recommendations"][0]["confidence"], 0.9)
+        self.assertEqual(Server.calls[-1]["format"], schema)
+        client.ask("family:a", "Return any JSON", "json", schema=schema)
+        self.assertEqual((len(Server.calls), client.cache_hits), (1, 1))
+        with self.assertRaises(RuntimeError):
+            client.ask("family:a", "Return any JSON", "json", schema={"required": ["absent"]})
+        with self.assertRaises(ValueError):
+            client.ask("jev:x", "Return any JSON", "json")
+
     def test_retries(self):
         self.config.retries = 1
         Server.malformed = True
@@ -541,6 +554,25 @@ class AlgorithmTests(unittest.TestCase):
         self.assertEqual(majority(["YES", "NO"]), "NO")
         self.assertEqual(majority(["YES", "YES", "NO"]), "YES")
         self.assertEqual(majority(["YES"]), "YES")
+
+    def test_text_utilities(self):
+        from react_gpt.text import cap_words, count_mentions, postprocess, truncate_at_references
+        self.assertEqual(postprocess("Title\n12\n(cid:3)Body text\nwww.journal.com\nReferences\n1. Foo"), "Title\nBody text")
+        self.assertEqual(truncate_at_references("a\nReferences\nb"), "a")
+        self.assertEqual(truncate_at_references("a reference genome"), "a reference genome")
+        self.assertEqual(cap_words("a b  c", 2), "a b")
+        self.assertEqual(count_mentions(["ABCG2", "HGS"], ["_ABCG2_ ABCG21 ABCG2-x HGSOC HGS"]), {"ABCG2": 2, "HGS": 1})
+
+    def test_explorer_keyword_only(self):
+        from react_gpt.explorer import build_explorer
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "f.csv"
+            src.write_text("Actionable/Findings,Evidence,Article Title,Article Year,Dictionary Group,Phrases from the dictionary\n"
+                           "Use X,ev,A,2020,G1,p1\nUse Y,ev,B,2021,G1,p2\n")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                stats = build_explorer(src, Path(tmp) / "out.html", skip_embed=True)
+            self.assertEqual((stats["actionable_count"], stats["dictionary_group_count"]), (2, 1))
+            self.assertIn("BAKED_EMBEDDINGS = null", (Path(tmp) / "out.html").read_text())
 
     def test_chunks_preserve_content(self):
         text = "abc def " * 100
