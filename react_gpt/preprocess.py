@@ -157,18 +157,29 @@ def convert_folder(papers, out, skip_existing=True, workers=1, dedup=True, timeo
 
 
 def _convert_isolated(pdf, target, timeout):
-    """Convert one PDF in a child process, so a crash or hang affects only this file.
-    Returns (ok, error message or '')."""
+    """Convert one PDF in a child process (own process group, one thread), so a crash or hang
+    affects only this file; on timeout the whole group is killed. Returns (ok, error or '')."""
+    import os
+    import signal
     import subprocess
     code = ("import sys; from react_gpt.preprocess import pdf_to_markdown; from react_gpt.storage import write_text; "
             "md = pdf_to_markdown(sys.argv[1]); md and write_text(sys.argv[2], md); sys.exit(0 if md else 3)")
+    env = {**os.environ, **{v: "1" for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
+                                             "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS")}}
+    p = subprocess.Popen([sys.executable, "-c", code, str(pdf), str(target)], env=env, start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        r = subprocess.run([sys.executable, "-c", code, str(pdf), str(target)], capture_output=True, timeout=timeout)
+        rc = p.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        p.wait()
         return False, f"timed out after {timeout} s"
-    if r.returncode == 0:
+    if rc == 0:
         return True, ""
-    return False, "no usable text" if r.returncode == 3 else f"crashed (exit {r.returncode})"
+    return False, "no usable text" if rc == 3 else f"crashed (exit {rc})"
 
 
 def _save(out, key, n, md, done, failed):
