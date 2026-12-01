@@ -26,13 +26,17 @@ log = logging.getLogger(__name__)
 _YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
 
 
-def pdf_to_markdown(path):
-    """Cleaned Markdown with a title/year/source header, or None if the PDF is unusable."""
+def pdf_to_markdown(path, layout=False):
+    """Cleaned Markdown with a title/year/source header, or None if the PDF is unusable.
+    layout=True uses pymupdf4llm's neural layout model (if installed): about 2x slower per page,
+    nearly the same text. Off by default."""
     try:
         import pymupdf
         import pymupdf4llm
     except ImportError as exc:
         raise RuntimeError('PDF input requires: pip install "react-gpt[pdf]"') from exc
+    if hasattr(pymupdf4llm, "use_layout"):
+        pymupdf4llm.use_layout(layout)
     path = Path(path)
     try:
         with pymupdf.open(path) as doc:
