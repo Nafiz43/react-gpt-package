@@ -16,13 +16,18 @@ FEATURES = {"s_avg_clustering_coef", "s_net_overlap", "t_num_dev_nodes", "t_num_
             "t_graph_density", "t_net_overlap", "st_num_dev"}
 
 
-def parse_response(raw, kind, categories=None, choices=None):
+def parse_response(raw, kind, categories=None, choices=None, schema=None):
     text = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text).strip()
     value = json.loads(text)
     if not isinstance(value, dict):
         raise ValueError("Response must be a JSON object")
+    if kind == "json":   # caller-defined object; check only the schema's top-level required keys
+        missing = [k for k in (schema or {}).get("required", []) if k not in value]
+        if missing:
+            raise ValueError("Missing required keys: " + ", ".join(missing))
+        return value
     if kind == "taxonomy":
         from .taxonomy import validate_taxonomy
         return validate_taxonomy(value)
@@ -61,7 +66,7 @@ def parse_response(raw, kind, categories=None, choices=None):
 
 
 REMOTE = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "jev": "TYPESAFE_API_KEY"}
-TEXT_KINDS = {"extract", "taxonomy"}  # Need free-form generation; Jev only answers choice questions.
+TEXT_KINDS = {"extract", "taxonomy", "json"}  # Need free-form generation; Jev only answers choice questions.
 JEV_ENDPOINT = "https://api.typesafe.ai/v1/systemone"
 _KEYS = {}
 
@@ -89,7 +94,9 @@ def api_key(provider):
     return key
 
 
-def response_schema(kind, allowed=None, choices=None):
+def response_schema(kind, allowed=None, choices=None, schema=None):
+    if kind == "json":
+        return schema
     if kind == "taxonomy":
         return {"type": "object", "properties": {"categories": {
             "type": "array", "minItems": 1, "maxItems": 12, "items": {
@@ -222,13 +229,17 @@ class ModelClient:
             self.sdk[provider] = factory(api_key=api_key(provider), max_retries=0, timeout=self.config.timeout)
         return self.sdk[provider]
 
-    def ask(self, model, prompt, kind, *, categories=None, choices=None):
+    def ask(self, model, prompt, kind, *, categories=None, choices=None, schema=None):
+        """Cached, retried model call. kind="json" returns any JSON object; pass a JSON schema to
+        constrain it (Ollama format / OpenAI strict json_schema / Anthropic output_config), or None
+        for plain JSON mode. OpenAI strict mode needs every property required and
+        additionalProperties false."""
         c = self.config
         provider, name = split_model(model)
         if provider == "jev" and kind in TEXT_KINDS:
             raise ValueError(f"{model} can only evaluate or judge; use an Ollama, Anthropic, or OpenAI model for {kind}")
         allowed = domain_categories(c.domain) if categories is None else categories
-        schema = response_schema(kind, allowed, choices)
+        schema = response_schema(kind, allowed, choices, schema)
         request = {"contract": 2, "provider": provider, "model": name, "kind": kind, "prompt": prompt, "schema": schema}
         if provider == "ollama":
             request.update(endpoint=c.ollama_url, options={"temperature": c.temperature, "num_ctx": c.num_ctx,
@@ -239,7 +250,7 @@ class ModelClient:
         key = digest(request)
         path = Path(c.output) / "cache" / "requests" / f"{key}.json"
         if path.exists():
-            result = parse_response(read_json(path)["response"], kind, allowed, choices)
+            result = parse_response(read_json(path)["response"], kind, allowed, choices, schema)
             self.cache_hits += 1
             return result
         for attempt in range(c.retries + 1):
@@ -247,7 +258,7 @@ class ModelClient:
             try:
                 self.calls += 1
                 raw, metadata = getattr(self, "_" + provider)(request)
-                result = parse_response(raw, kind, allowed, choices)
+                result = parse_response(raw, kind, allowed, choices, schema)
                 write_json(path, {"model": model, "kind": kind, "prompt": prompt, "response": raw, "metadata": metadata})
                 return result
             except Exception as exc:  # SDK, HTTP, and contract errors share one bounded retry policy.
