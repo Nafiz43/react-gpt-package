@@ -1,10 +1,15 @@
 """Find duplicate articles in a corpus.
 
 Two articles are duplicates when any of these holds:
-    doi      the same DOI (from the first two pages of the PDF)
-    title    the same normalized title of 5+ words, unless both have DOIs and they differ
+    doi      the same DOI (from the first two pages of the PDF), confirmed by the text or title
+    title    the same normalized title of 5+ real words, unless both have DOIs and they differ,
+             confirmed by the text
     text     near-identical text: Jaccard >= 0.85 on 8-word shingles of the first 3,000 words
              (MinHash + LSH finds the candidate pairs; the exact Jaccard decides)
+"Confirmed" means the texts overlap (Jaccard >= 0.1 on shingles) or, for a DOI match, the titles are
+nearly the same (word Jaccard >= 0.7). A shared DOI or a shared title alone is not enough: first
+pages can show another article's DOI, and PDF metadata titles can be typesetting codes shared by
+unrelated papers. Junk titles (codes, too few real words) are ignored.
 Identical files are caught earlier, by their SHA-256, before conversion.
 In each duplicate group the article with the lowest order (the one indexed first) is kept.
 """
@@ -14,6 +19,7 @@ import zlib
 
 DOI_RE = re.compile(r"\b10\.\d{4,9}/[^\s\"<>,;\]\)]+", re.I)
 SHINGLE, WORDS, JACCARD = 8, 3000, 0.85
+CONFIRM_TEXT, CONFIRM_TITLE = 0.1, 0.7
 PERMS, BANDS = 64, 16                      # 16 bands x 4 rows
 
 
@@ -31,9 +37,18 @@ def pdf_doi(path):
 
 
 def norm_title(title):
-    t = unicodedata.normalize("NFKD", title or "").encode("ascii", "ignore").decode().lower()
-    words = re.findall(r"[a-z0-9]+", t)
-    return " ".join(words) if len(words) >= 5 else ""
+    """Normalized title, or '' when it is too short or looks like a code (e.g. 'OS:TX_1~ABS:AT')."""
+    t = unicodedata.normalize("NFKD", title or "").encode("ascii", "ignore").decode()
+    if re.search(r"[~|_]|\.\.\d", t):
+        return ""
+    words = re.findall(r"[a-z0-9]+", t.lower())
+    real = [w for w in words if re.fullmatch(r"[a-z]{3,}", w)]
+    return " ".join(words) if len(words) >= 5 and len(real) >= 4 else ""
+
+
+def _word_jaccard(a, b):
+    a, b = set(re.findall(r"[a-z]{3,}", a.lower())), set(re.findall(r"[a-z]{3,}", b.lower()))
+    return len(a & b) / len(a | b) if a and b else 0.0
 
 
 def shingles(text):
@@ -78,22 +93,30 @@ def find_duplicates(docs):
         why[drop] = (reason, score)
 
     doi = {d["id"]: d.get("doi") or "" for d in docs}
-    seen = {}
-    for d in sorted(docs, key=lambda d: d["order"]):
-        if doi[d["id"]]:
-            if doi[d["id"]] in seen:
-                union(seen[doi[d["id"]]], d["id"], "same DOI", 1.0)
-            else:
-                seen[doi[d["id"]]] = d["id"]
-    seen = {}
-    for d in sorted(docs, key=lambda d: d["order"]):
-        t = norm_title(d.get("title"))
-        if not t:
-            continue
-        if t in seen and not (doi[seen[t]] and doi[d["id"]] and doi[seen[t]] != doi[d["id"]]):
-            union(seen[t], d["id"], "same title", 1.0)
-        seen.setdefault(t, d["id"])
     sets = [shingles(d.get("text")) for d in docs]
+    pos = {d["id"]: i for i, d in enumerate(docs)}
+    byid = {d["id"]: d for d in docs}
+
+    def text_sim(x, y):
+        a, b = sets[pos[x]], sets[pos[y]]
+        return len(a & b) / len(a | b) if a and b else 0.0
+
+    for key, reason in (("doi", "same DOI"), ("title", "same title")):
+        groups = {}
+        for d in sorted(docs, key=lambda d: d["order"]):
+            k = doi[d["id"]] if key == "doi" else norm_title(d.get("title"))
+            if k:
+                groups.setdefault(k, []).append(d["id"])
+        for ids in groups.values():
+            for x in range(len(ids)):
+                for y in range(x + 1, len(ids)):
+                    i, j = ids[x], ids[y]
+                    if key == "title" and doi[i] and doi[j] and doi[i] != doi[j]:
+                        continue
+                    sim = text_sim(i, j)
+                    tsim = _word_jaccard(byid[i].get("title", ""), byid[j].get("title", ""))
+                    if sim >= CONFIRM_TEXT or (key == "doi" and tsim >= CONFIRM_TITLE):
+                        union(i, j, reason, round(max(sim, tsim if key == "doi" else 0), 3))
     sig = _minhash(sets)
     rows = PERMS // BANDS
     buckets = {}

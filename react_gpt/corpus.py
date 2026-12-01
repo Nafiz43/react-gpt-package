@@ -96,7 +96,8 @@ def read_pdf(path):
 def pdf_title(document):
     """Embedded metadata title, else the largest-font line on page 1."""
     title = (document.metadata or {}).get("title", "").strip()
-    if title and not re.search(r"(?i)^untitled|\.(pdf|docx?|tex)$|^microsoft word", title):
+    if title and not re.search(r"(?i)^untitled|\.(pdf|docx?|tex)$|^microsoft word|[~|]|_\d|\.\.\d", title) \
+            and len(re.findall(r"[A-Za-z]{3,}", title)) >= 2:   # skip typesetting codes like 'OS:TX_1~ABS:AT'
         return title
     if not document.page_count:
         return None

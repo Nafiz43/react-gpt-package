@@ -571,21 +571,29 @@ class AlgorithmTests(unittest.TestCase):
     def test_dedup_rules(self):
         from react_gpt.dedup import find_duplicates
         body = " ".join(f"word{i} gene{i % 7} survival{i % 5}" for i in range(400))
+        half = body[: len(body) // 2] + " " + " ".join(f"other{i}" for i in range(600))
+        title = "Platinum resistance in high grade serous cancer"
+        junk = "OS:TX_1~ABS:AT/HTC:TX_2~ABS:AT/ATAO:ADD/AFF:AT"
         docs = [
-            {"id": 1, "order": 1, "doi": "10.1/a", "title": "Platinum resistance in high grade serous cancer", "text": body},
-            {"id": 2, "order": 2, "doi": "10.1/a", "title": "Another title entirely here today", "text": "x " * 50},
-            {"id": 3, "order": 3, "doi": "", "title": "Platinum Resistance in High-Grade Serous Cancer!", "text": "y " * 50},
+            {"id": 1, "order": 1, "doi": "10.1/a", "title": title, "text": body},
+            {"id": 2, "order": 2, "doi": "10.1/a", "title": "Another title entirely here today", "text": half},
+            {"id": 3, "order": 3, "doi": "", "title": "Platinum Resistance in High-Grade Serous Cancer!", "text": half},
             {"id": 4, "order": 4, "doi": "10.9/z", "title": "unrelated", "text": body.replace("word10 ", "wordX ")},
             {"id": 5, "order": 5, "doi": "10.2/b", "title": "WIN Symposium 2022 Abstract Poster Presentations", "text": "p " * 60},
             {"id": 6, "order": 6, "doi": "10.3/c", "title": "WIN Symposium 2022 Abstract Poster Presentations", "text": "q " * 60},
             {"id": 7, "order": 7, "doi": "", "title": "Short", "text": "totally different text " * 40},
+            {"id": 8, "order": 8, "doi": "10.1/a", "title": "Lung tumour imaging with deep networks", "text": "z " * 80},
+            {"id": 9, "order": 9, "doi": "", "title": junk, "text": "alpha beta gamma delta " * 50},
+            {"id": 10, "order": 10, "doi": "", "title": junk, "text": "one two three four five " * 50},
         ]
         got = {d: (k, r) for d, k, r, _ in find_duplicates(docs)}
-        self.assertEqual(got[2], (1, "same DOI"))
-        self.assertEqual(got[3], (1, "same title"))
+        self.assertEqual(got[2], (1, "same DOI"))            # same DOI, texts overlap
+        self.assertEqual(got[3], (1, "same title"))          # same title, texts overlap
         self.assertEqual(got[4], (1, "near-identical text"))
-        self.assertNotIn(6, got)     # same title but different DOIs: kept
+        self.assertNotIn(6, got)     # same title but different DOIs
         self.assertNotIn(7, got)
+        self.assertNotIn(8, got)     # same DOI, but different title and text: a DOI from another article
+        self.assertNotIn(10, got)    # junk metadata title shared by unrelated papers
         self.assertEqual(len(got), 3)
 
     def test_explorer_keyword_only(self):
