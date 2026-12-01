@@ -80,7 +80,7 @@ def _log_duplicates(out, rows):
         w.writerows(rows)
 
 
-def convert_folder(papers, out, skip_existing=True, workers=1, dedup=True):
+def convert_folder(papers, out, skip_existing=True, workers=1, dedup=True, timeout=600):
     """Convert every PDF under `papers` into OUT/N.md, then remove duplicate articles.
     Returns (success, skipped, failed).
 
@@ -136,12 +136,17 @@ def convert_folder(papers, out, skip_existing=True, workers=1, dedup=True):
             todo.append((key, n))
     done = failed = 0
     log.info("Converting %d PDF(s) with %d worker(s)", len(todo), workers)
-    if workers > 1:                                    # 2. convert
-        from concurrent.futures import ProcessPoolExecutor
-        with ProcessPoolExecutor(workers) as ex:
-            results = ex.map(pdf_to_markdown, [papers / k for k, _ in todo], chunksize=4)
-            for (key, n), md in zip(todo, results):
-                done, failed = _save(out, key, n, md, done, failed)
+    if workers > 1:                                    # 2. convert, each PDF in its own process
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        with ThreadPoolExecutor(workers) as ex:
+            futs = {ex.submit(_convert_isolated, papers / k, out / f"{n}.md", timeout): (k, n) for k, n in todo}
+            for f in as_completed(futs):
+                ok, err = f.result()
+                done, failed = done + ok, failed + (not ok)
+                if err:
+                    log.warning("[FAIL] %s: %s", futs[f][0], err)
+                if ok and done % 100 == 0:
+                    log.info("[OK] %d of %d converted", done, len(todo))
     else:
         for key, n in todo:
             done, failed = _save(out, key, n, pdf_to_markdown(papers / key), done, failed)
@@ -149,6 +154,21 @@ def convert_folder(papers, out, skip_existing=True, workers=1, dedup=True):
     if dedup:                                          # 3. remove duplicate articles
         dedupe_folder(out, papers)
     return done, skipped, failed
+
+
+def _convert_isolated(pdf, target, timeout):
+    """Convert one PDF in a child process, so a crash or hang affects only this file.
+    Returns (ok, error message or '')."""
+    import subprocess
+    code = ("import sys; from react_gpt.preprocess import pdf_to_markdown; from react_gpt.storage import write_text; "
+            "md = pdf_to_markdown(sys.argv[1]); md and write_text(sys.argv[2], md); sys.exit(0 if md else 3)")
+    try:
+        r = subprocess.run([sys.executable, "-c", code, str(pdf), str(target)], capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return False, f"timed out after {timeout} s"
+    if r.returncode == 0:
+        return True, ""
+    return False, "no usable text" if r.returncode == 3 else f"crashed (exit {r.returncode})"
 
 
 def _save(out, key, n, md, done, failed):
@@ -202,6 +222,7 @@ def main(argv=None):
     ap.add_argument("out", type=Path)
     ap.add_argument("--no-skip", action="store_true", help="re-process PDFs that already have output")
     ap.add_argument("--workers", type=int, default=1, help="parallel conversion processes")
+    ap.add_argument("--timeout", type=int, default=600, help="seconds allowed per PDF (with --workers > 1)")
     ap.add_argument("--no-dedup", action="store_true", help="skip the duplicate check")
     ap.add_argument("--dedup-only", action="store_true", help="only run the duplicate check on existing output")
     ap.add_argument("--debug", action="store_true")
@@ -210,7 +231,7 @@ def main(argv=None):
     if a.dedup_only:
         dedupe_folder(a.out, a.papers)
     else:
-        convert_folder(a.papers, a.out, not a.no_skip, a.workers, not a.no_dedup)   # unusable PDFs are logged, not fatal
+        convert_folder(a.papers, a.out, not a.no_skip, a.workers, not a.no_dedup, a.timeout)   # unusable PDFs are logged, not fatal
     return 0
 
 
