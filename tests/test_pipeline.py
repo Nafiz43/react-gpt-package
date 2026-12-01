@@ -568,6 +568,26 @@ class AlgorithmTests(unittest.TestCase):
         self.assertEqual(co_mentions(texts, {"TP53", "BRCA1", "KRAS"}, context="surviv"), {("BRCA1", "TP53"): {0}})
         self.assertEqual(co_mentions(["TP53 x.\nBRCA1 y."], {"TP53", "BRCA1"}, unit="paragraph"), {("BRCA1", "TP53"): {0}})
 
+    def test_dedup_rules(self):
+        from react_gpt.dedup import find_duplicates
+        body = " ".join(f"word{i} gene{i % 7} survival{i % 5}" for i in range(400))
+        docs = [
+            {"id": 1, "order": 1, "doi": "10.1/a", "title": "Platinum resistance in high grade serous cancer", "text": body},
+            {"id": 2, "order": 2, "doi": "10.1/a", "title": "Another title entirely here today", "text": "x " * 50},
+            {"id": 3, "order": 3, "doi": "", "title": "Platinum Resistance in High-Grade Serous Cancer!", "text": "y " * 50},
+            {"id": 4, "order": 4, "doi": "10.9/z", "title": "unrelated", "text": body.replace("word10 ", "wordX ")},
+            {"id": 5, "order": 5, "doi": "10.2/b", "title": "WIN Symposium 2022 Abstract Poster Presentations", "text": "p " * 60},
+            {"id": 6, "order": 6, "doi": "10.3/c", "title": "WIN Symposium 2022 Abstract Poster Presentations", "text": "q " * 60},
+            {"id": 7, "order": 7, "doi": "", "title": "Short", "text": "totally different text " * 40},
+        ]
+        got = {d: (k, r) for d, k, r, _ in find_duplicates(docs)}
+        self.assertEqual(got[2], (1, "same DOI"))
+        self.assertEqual(got[3], (1, "same title"))
+        self.assertEqual(got[4], (1, "near-identical text"))
+        self.assertNotIn(6, got)     # same title but different DOIs: kept
+        self.assertNotIn(7, got)
+        self.assertEqual(len(got), 3)
+
     def test_explorer_keyword_only(self):
         from react_gpt.explorer import build_explorer
         with tempfile.TemporaryDirectory() as tmp:
