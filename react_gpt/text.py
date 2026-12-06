@@ -307,7 +307,34 @@ AMBIGUOUS_SYMBOLS = frozenset({
     "CAN", "ACE", "TAT", "SCD", "ARC", "ATP", "COX", "MRI", "PET", "CT", "AIM", "CAP", "MAL",
     "STAR", "TEC", "SRI", "ROC", "CLOCK", "MARS", "SPR", "PAH", "CRP", "BMI", "HR", "DAP",
     "NHS", "FAS", "PDF", "TIME", "MET1", "IDS", "ICE", "SDS", "VIP", "SI", "GC", "CS", "MS"})
-UNIT_SPLIT = {"sentence": r"(?<=[.;!?])\s+|\n+", "paragraph": r"\n\s*\n"}
+UNIT_SPLIT = {"sentence": r"(?<=[.;!?])\s+|\n+", "paragraph": r"\n\s*\n"}   # kept for old callers; use split_units
+_BLOCK_LINE = re.compile(r"\s*(\||#|[-*+] |\d+[.)] |!\[|<br>)")   # table row, heading, list item, image
+
+
+def join_lines(text):
+    """Join the line breaks a PDF layout puts inside a sentence. Blank lines (paragraphs) and
+    block lines (table rows, headings, list items) stay; a hyphen at a line end before a
+    lower-case letter is removed ("muta-\ntion" -> "mutation")."""
+    out = []
+    for line in text.split("\n"):
+        if out and line.strip() and out[-1].strip() and not _BLOCK_LINE.match(line) and not _BLOCK_LINE.match(out[-1]):
+            prev = out[-1].rstrip()
+            if re.search(r"[a-z]-$", prev) and line.lstrip()[:1].islower():
+                out[-1] = prev[:-1] + line.lstrip()
+            else:
+                out[-1] = prev + " " + line.lstrip()
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
+def split_units(text, unit="sentence"):
+    """Text units: "paragraph" = blank-line blocks; "sentence" = sentences after join_lines, so a
+    sentence that a PDF line break cuts stays whole. Lines that are not joined (table rows,
+    headings, list items) stay separate units."""
+    if unit == "paragraph":
+        return re.split(UNIT_SPLIT["paragraph"], text)
+    return [s for s in re.split(r"(?<=[.;!?])\s+|\n+", join_lines(text)) if s.strip()]
 
 
 def co_mentions(texts, terms, unit="sentence", context=None, token_re=GENE_SYMBOL_RE):
@@ -320,7 +347,7 @@ def co_mentions(texts, terms, unit="sentence", context=None, token_re=GENE_SYMBO
     ctx = re.compile(context, re.I) if context else None
     pairs = {}
     for i, text in enumerate(texts):
-        for part in re.split(UNIT_SPLIT[unit], text):
+        for part in split_units(text, unit):
             if ctx and not ctx.search(part):
                 continue
             hit = sorted(set(token_re.findall(part)) & terms)
