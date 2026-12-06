@@ -28,7 +28,7 @@ classifiers = [
 dependencies = ["tqdm>=4.66"]
 
 [project.optional-dependencies]
-pdf = ["pymupdf4llm>=0.0.17"]
+pdf = ["pymupdf4llm>=0.0.17", "numpy>=1.26"]
 semantic = ["sentence-transformers>=3", "scikit-learn>=1.4", "numpy>=1.26"]
 anthropic = ["anthropic>=1"]
 openai = ["openai>=1.40"]
