@@ -489,6 +489,19 @@ class PipelineTests(unittest.TestCase):
         self.config.min_support = 2
         self.assertEqual(len(reconcile([article], pool, self.config, Metric(), .8)), 1)
 
+    def test_generic_json_kind_cached_and_checked(self):
+        client = ModelClient(self.config)
+        schema = {"type": "object", "properties": {"recommendations": {"type": "array"}}, "required": ["recommendations"]}
+        value = client.ask("family:a", "Return any JSON", "json", schema=schema)
+        self.assertEqual(value["recommendations"][0]["confidence"], 0.9)
+        self.assertEqual(Server.calls[-1]["format"], schema)
+        client.ask("family:a", "Return any JSON", "json", schema=schema)
+        self.assertEqual((len(Server.calls), client.cache_hits), (1, 1))
+        with self.assertRaises(RuntimeError):
+            client.ask("family:a", "Return any JSON", "json", schema={"required": ["absent"]})
+        with self.assertRaises(ValueError):
+            client.ask("jev:x", "Return any JSON", "json")
+
     def test_retries(self):
         self.config.retries = 1
         Server.malformed = True
@@ -541,6 +554,58 @@ class AlgorithmTests(unittest.TestCase):
         self.assertEqual(majority(["YES", "NO"]), "NO")
         self.assertEqual(majority(["YES", "YES", "NO"]), "YES")
         self.assertEqual(majority(["YES"]), "YES")
+
+    def test_text_utilities(self):
+        from react_gpt.text import cap_words, count_mentions, postprocess, truncate_at_references
+        self.assertEqual(postprocess("Title\n12\n(cid:3)Body text\nwww.journal.com\nReferences\n1. Foo"), "Title\nBody text")
+        self.assertEqual(truncate_at_references("a\nReferences\nb"), "a")
+        self.assertEqual(truncate_at_references("a reference genome"), "a reference genome")
+        self.assertEqual(cap_words("a b  c", 2), "a b")
+        self.assertEqual(count_mentions(["ABCG2", "HGS"], ["_ABCG2_ ABCG21 ABCG2-x HGSOC HGS"]), {"ABCG2": 2, "HGS": 1})
+        from react_gpt.text import co_mentions
+        texts = ["TP53 and BRCA1 predict survival. KRAS alone.", "TP53 with BRCA1.\n\nKRAS and TP53 here."]
+        self.assertEqual(co_mentions(texts, {"TP53", "BRCA1", "KRAS"}), {("BRCA1", "TP53"): {0, 1}, ("KRAS", "TP53"): {1}})
+        self.assertEqual(co_mentions(texts, {"TP53", "BRCA1", "KRAS"}, context="surviv"), {("BRCA1", "TP53"): {0}})
+        self.assertEqual(co_mentions(["TP53 x.\nBRCA1 y."], {"TP53", "BRCA1"}, unit="paragraph"), {("BRCA1", "TP53"): {0}})
+
+    def test_dedup_rules(self):
+        from react_gpt.dedup import find_duplicates
+        body = " ".join(f"word{i} gene{i % 7} survival{i % 5}" for i in range(400))
+        half = body[: len(body) // 2] + " " + " ".join(f"other{i}" for i in range(600))
+        title = "Platinum resistance in high grade serous cancer"
+        junk = "OS:TX_1~ABS:AT/HTC:TX_2~ABS:AT/ATAO:ADD/AFF:AT"
+        docs = [
+            {"id": 1, "order": 1, "doi": "10.1/a", "title": title, "text": body},
+            {"id": 2, "order": 2, "doi": "10.1/a", "title": "Another title entirely here today", "text": half},
+            {"id": 3, "order": 3, "doi": "", "title": "Platinum Resistance in High-Grade Serous Cancer!", "text": half},
+            {"id": 4, "order": 4, "doi": "10.9/z", "title": "unrelated", "text": body.replace("word10 ", "wordX ")},
+            {"id": 5, "order": 5, "doi": "10.2/b", "title": "WIN Symposium 2022 Abstract Poster Presentations", "text": "p " * 60},
+            {"id": 6, "order": 6, "doi": "10.3/c", "title": "WIN Symposium 2022 Abstract Poster Presentations", "text": "q " * 60},
+            {"id": 7, "order": 7, "doi": "", "title": "Short", "text": "totally different text " * 40},
+            {"id": 8, "order": 8, "doi": "10.1/a", "title": "Lung tumour imaging with deep networks", "text": "z " * 80},
+            {"id": 9, "order": 9, "doi": "", "title": junk, "text": "alpha beta gamma delta " * 50},
+            {"id": 10, "order": 10, "doi": "", "title": junk, "text": "one two three four five " * 50},
+        ]
+        got = {d: (k, r) for d, k, r, _ in find_duplicates(docs)}
+        self.assertEqual(got[2], (1, "same DOI"))            # same DOI, texts overlap
+        self.assertEqual(got[3], (1, "same title"))          # same title, texts overlap
+        self.assertEqual(got[4], (1, "near-identical text"))
+        self.assertNotIn(6, got)     # same title but different DOIs
+        self.assertNotIn(7, got)
+        self.assertNotIn(8, got)     # same DOI, but different title and text: a DOI from another article
+        self.assertNotIn(10, got)    # junk metadata title shared by unrelated papers
+        self.assertEqual(len(got), 3)
+
+    def test_explorer_keyword_only(self):
+        from react_gpt.explorer import build_explorer
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "f.csv"
+            src.write_text("Actionable/Findings,Evidence,Article Title,Article Year,Dictionary Group,Phrases from the dictionary\n"
+                           "Use X,ev,A,2020,G1,p1\nUse Y,ev,B,2021,G1,p2\n")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                stats = build_explorer(src, Path(tmp) / "out.html", skip_embed=True)
+            self.assertEqual((stats["actionable_count"], stats["dictionary_group_count"]), (2, 1))
+            self.assertIn("BAKED_EMBEDDINGS = null", (Path(tmp) / "out.html").read_text())
 
     def test_chunks_preserve_content(self):
         text = "abc def " * 100
