@@ -16,11 +16,31 @@ FEATURES = {"s_avg_clustering_coef", "s_net_overlap", "t_num_dev_nodes", "t_num_
             "t_graph_density", "t_net_overlap", "st_num_dev"}
 
 
+def loads_lenient(text):
+    """JSON from a free-text answer: the whole text, else the first {...} or [...] span in it.
+    Free text happens when a model thinks (no grammar-constrained output)."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        pass
+    spans = [(text.find(a), text.rfind(z)) for a, z in (("{", "}"), ("[", "]"))]
+    for i, j in sorted((sp for sp in spans if sp[0] != -1 and sp[1] > sp[0])):
+        try:
+            return json.loads(text[i: j + 1])
+        except ValueError:
+            continue
+    raise ValueError("No JSON in the answer")
+
+
 def parse_response(raw, kind, categories=None, choices=None, schema=None):
     text = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text).strip()
-    value = json.loads(text)
+    value = loads_lenient(text)
+    if isinstance(value, list) and kind == "json":   # bare list for a one-array schema, e.g. {"relations": [...]}
+        keys = (schema or {}).get("required", [])
+        if len(keys) == 1 and (schema.get("properties", {}).get(keys[0], {}).get("type") == "array"):
+            value = {keys[0]: value}
     if not isinstance(value, dict):
         raise ValueError("Response must be a JSON object")
     if kind == "json":   # caller-defined object; check only the schema's top-level required keys
@@ -273,6 +293,13 @@ class ModelClient:
         payload = {"model": request["model"], "prompt": request["prompt"], "stream": False,
                    "format": request["schema"] or "json", "think": c.think, "keep_alive": c.keep_alive,
                    "options": {"temperature": c.temperature, "num_ctx": c.num_ctx, "num_predict": c.num_predict}}
+        if c.think:
+            # With a format, Ollama constrains every token: the model writes the JSON into its thinking
+            # and does not reason. Ask for the schema in words and parse the free-text answer instead.
+            del payload["format"]
+            if request["schema"]:
+                payload["prompt"] += ("\n\nAfter you think, answer with only one JSON object that matches this schema:\n"
+                                      + json.dumps(request["schema"]))
         http = urllib.request.Request(c.ollama_url.rstrip("/") + "/api/generate",
             data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(http, timeout=c.timeout) as response:
@@ -282,7 +309,7 @@ class ModelClient:
             raise ValueError("Incomplete Ollama response")
         if envelope.get("done_reason") == "length":
             raise ValueError("Output truncated; increase num_predict")
-        return raw, {k: v for k, v in envelope.items() if k not in {"response", "thinking", "context"}}
+        return raw, {k: v for k, v in envelope.items() if k not in {"response", "context"}}   # keep thinking for audit
 
     def _anthropic(self, request):
         kwargs = {"model": request["model"], "max_tokens": max(self.config.num_predict, 16000),

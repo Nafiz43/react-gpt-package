@@ -555,6 +555,15 @@ class AlgorithmTests(unittest.TestCase):
         self.assertEqual(majority(["YES", "YES", "NO"]), "YES")
         self.assertEqual(majority(["YES"]), "YES")
 
+    def test_lenient_json(self):
+        schema = {"type": "object", "required": ["relations"], "properties": {"relations": {"type": "array"}}}
+        rows = [{"source": "A", "target": "B"}]
+        for raw in ['{"relations": [{"source": "A", "target": "B"}]}', '```json\n[{"source": "A", "target": "B"}]\n```',
+                    'Answer:\n[{"source": "A", "target": "B"}]\nDone.', '<think>x {y}</think>{"relations": [{"source": "A", "target": "B"}]}']:
+            self.assertEqual(parse_response(raw, "json", schema=schema), {"relations": rows})
+        with self.assertRaises(ValueError):
+            parse_response("| source | target |", "json", schema=schema)
+
     def test_text_utilities(self):
         from react_gpt.text import cap_words, count_mentions, postprocess, truncate_at_references
         self.assertEqual(postprocess("Title\n12\n(cid:3)Body text\nwww.journal.com\nReferences\n1. Foo"), "Title\nBody text")
