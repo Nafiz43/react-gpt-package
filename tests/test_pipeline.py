@@ -567,6 +567,12 @@ class AlgorithmTests(unittest.TestCase):
         self.assertEqual(co_mentions(texts, {"TP53", "BRCA1", "KRAS"}), {("BRCA1", "TP53"): {0, 1}, ("KRAS", "TP53"): {1}})
         self.assertEqual(co_mentions(texts, {"TP53", "BRCA1", "KRAS"}, context="surviv"), {("BRCA1", "TP53"): {0}})
         self.assertEqual(co_mentions(["TP53 x.\nBRCA1 y."], {"TP53", "BRCA1"}, unit="paragraph"), {("BRCA1", "TP53"): {0}})
+        from react_gpt.text import join_lines, split_units
+        pdf = "pairs, namely MLH1 with PMS2 and MSH2\nwith MSH6 where a loss of MLH1 muta-\ntion causes a loss.\n| TP53 | KRAS |\n| BRCA1 | x |\n# Results\nNext one."
+        self.assertEqual(join_lines("a b\nc d\n\ne"), "a b c d\n\ne")
+        self.assertEqual(split_units(pdf), ["pairs, namely MLH1 with PMS2 and MSH2 with MSH6 where a loss of MLH1 mutation causes a loss.",
+                                            "| TP53 | KRAS |", "| BRCA1 | x |", "# Results", "Next one."])
+        self.assertEqual(co_mentions(["MLH1 with\nMSH6 here."], {"MLH1", "MSH6"}), {("MLH1", "MSH6"): {0}})
 
     def test_dedup_rules(self):
         from react_gpt.dedup import find_duplicates
