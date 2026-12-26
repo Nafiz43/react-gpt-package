@@ -81,6 +81,14 @@ def split_model(name):
     return "ollama", name
 
 
+def model_identity(name):
+    """One identity per real model: `qwen3`, `qwen3:latest` and `ollama:qwen3` are the same Ollama model."""
+    provider, rest = split_model(name)
+    if provider == "ollama" and ":" not in rest.rsplit("/", 1)[-1]:
+        rest += ":latest"
+    return provider, rest
+
+
 def api_key(provider):
     """Environment variable first, else a hidden terminal prompt; never written to disk."""
     key = os.environ.get(REMOTE[provider]) or _KEYS.get(provider)

@@ -44,15 +44,17 @@ class Config:
             values = getattr(self, name)
             if not isinstance(values, list) or any(not isinstance(m, str) or not m.strip() for m in values):
                 raise ValueError(f"{name} must be a list of nonempty model names")
-            if len(values) != len(set(values)):
-                raise ValueError(f"{name} contains duplicate models")
         if not self.models:
             raise ValueError("At least one extraction model is required")
         if self.judge is not None and (not isinstance(self.judge, str) or not self.judge.strip()):
             raise ValueError("judge must be a model name")
-        from .models import split_model
+        from .models import model_identity, split_model
         for name in self.models + self.evaluators + ([self.judge] if self.judge else []):
             split_model(name)
+        for name in ("models", "evaluators"):
+            values = getattr(self, name)
+            if len(values) != len({model_identity(m) for m in values}):
+                raise ValueError(f"{name} contains duplicate models (two names for one model count as one)")
         if any(split_model(m)[0] == "jev" for m in self.models):
             raise ValueError("Jev models can only evaluate or judge; choose Ollama, Anthropic, or OpenAI extraction models")
         if not self.evaluators:

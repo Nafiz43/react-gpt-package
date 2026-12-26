@@ -440,6 +440,13 @@ class PipelineTests(unittest.TestCase):
         self.config.output = str(self.corpus / "output")
         with self.assertRaisesRegex(ValueError, "outside"): self.config.validate()
 
+    def test_model_aliases_are_duplicates(self):
+        for name in ("models", "evaluators"):
+            for pair in (["qwen3:8b", "ollama:qwen3:8b"], ["qwen3", "qwen3:latest"], ["ollama:hf.co/a/b", "hf.co/a/b:latest"]):
+                with self.subTest(name=name, pair=pair), self.assertRaisesRegex(ValueError, "duplicate"):
+                    Config(**{**self.config.to_dict(), name: pair}).validate()
+        Config(**{**self.config.to_dict(), "models": ["qwen3:8b", "qwen3:14b"]}).validate()
+
     def test_csv_jsonl_and_legacy_envelope(self):
         file = self.base / "corpus.csv"
         with file.open("w", newline="") as handle:
