@@ -56,7 +56,8 @@ def _run(config, until, client, progress):
     previous = read_json(manifest_path) if manifest_path.exists() else {}
     started = datetime.now(timezone.utc).isoformat()
     manifest = {"started_at": previous.get("started_at") or started, "last_run_started_at": started, "fingerprint": fingerprint, "version": __version__, "config": config.to_dict(),
-                "status": "running", "article_count": len(articles), "completed_stages": []}
+                "status": "running", "article_count": len(articles), "completed_stages": [],
+                "model_digests": previous.get("model_digests", {})}
     write_json(manifest_path, manifest)
 
     def completed(stage, data):
@@ -79,7 +80,13 @@ def _run(config, until, client, progress):
             return manifest
         if config.similarity == "hybrid" and until != "extract" and importlib.util.find_spec("sentence_transformers") is None:
             raise RuntimeError('Hybrid similarity requires: pip install "react-gpt[semantic]"')
-        client.preflight(sorted(set(config.models + config.evaluators + ([config.judge] if config.judge else []))))
+        digests = client.preflight(sorted(set(config.models + config.evaluators + ([config.judge] if config.judge else [])))) or {}
+        changed = sorted(m for m, d in manifest["model_digests"].items() if digests.get(m, d) != d)
+        if changed:
+            raise RuntimeError("Ollama weights changed since this run started: " + ", ".join(changed)
+                               + ". Restore them or choose a new output directory")
+        manifest["model_digests"] = {**digests, **manifest["model_digests"]}
+        write_json(manifest_path, manifest)
         candidates = []
         for model in config.models:
             for number, article in enumerate(articles, 1):
