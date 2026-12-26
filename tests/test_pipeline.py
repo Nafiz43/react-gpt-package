@@ -347,6 +347,8 @@ class PipelineTests(unittest.TestCase):
         call = next(c for c in Server.calls if '"evidence_in_source"' in c["prompt"])
         self.assertIn("Provide mentorship for new contributors. It improves retention.", call["prompt"])
         self.assertEqual(call["format"]["properties"]["duplicate_of"]["enum"], ["NONE"])
+        for name in CATEGORIES:   # "no category missing" needs the full list, not only the assigned ones
+            self.assertIn(json.dumps(name), call["prompt"])
         self.assertIn("JUDGE_EVIDENCE", (self.base / "output/final_set.csv").read_text())
         self.assertIn("Final judge", (self.base / "output/report.html").read_text())
         self.assertFalse(any(c["think"] for c in Server.calls))
