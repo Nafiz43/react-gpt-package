@@ -68,6 +68,7 @@ def parse_response(raw, kind, categories=None, choices=None, schema=None):
 REMOTE = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "jev": "TYPESAFE_API_KEY"}
 TEXT_KINDS = {"extract", "taxonomy", "json"}  # Need free-form generation; Jev only answers choice questions.
 JEV_ENDPOINT = "https://api.typesafe.ai/v1/systemone"
+HOSTED_MIN_TOKENS = 16000
 _KEYS = {}
 
 
@@ -245,6 +246,10 @@ class ModelClient:
             self.sdk[provider] = factory(api_key=api_key(provider), max_retries=0, timeout=self.config.timeout)
         return self.sdk[provider]
 
+    def hosted_tokens(self):
+        """Output-token budget for Anthropic and OpenAI calls."""
+        return max(self.config.num_predict, HOSTED_MIN_TOKENS)
+
     def ask(self, model, prompt, kind, *, categories=None, choices=None, schema=None):
         """Cached, retried model call. kind="json" returns any JSON object; pass a JSON schema to
         constrain it (Ollama format / OpenAI strict json_schema / Anthropic output_config), or None
@@ -260,6 +265,8 @@ class ModelClient:
         if provider == "ollama":
             request.update(endpoint=c.ollama_url, options={"temperature": c.temperature, "num_ctx": c.num_ctx,
                            "num_predict": c.num_predict, "think": c.think})
+        elif provider in {"anthropic", "openai"} and self.hosted_tokens() != HOSTED_MIN_TOKENS:
+            request["max_tokens"] = self.hosted_tokens()   # only when raised, so existing caches stay valid
         elif provider == "jev":
             request["names"] = sorted(FEATURES) if kind == "features" else list(allowed) if kind == "categories" else None
             request["questions"] = jev_questions(kind, request["names"], choices)
@@ -301,7 +308,7 @@ class ModelClient:
         return raw, {k: v for k, v in envelope.items() if k not in {"response", "thinking", "context"}}
 
     def _anthropic(self, request):
-        kwargs = {"model": request["model"], "max_tokens": max(self.config.num_predict, 16000),
+        kwargs = {"model": request["model"], "max_tokens": self.hosted_tokens(),
                   "messages": [{"role": "user", "content": request["prompt"]}]}
         if request["schema"]:
             kwargs["output_config"] = {"format": {"type": "json_schema", "schema": portable(request["schema"])}}
@@ -320,7 +327,7 @@ class ModelClient:
                            if schema else {"type": "json_object"})
         completion = self.sdk_client("openai").chat.completions.create(
             model=request["model"], messages=[{"role": "user", "content": request["prompt"]}],
-            response_format=response_format, max_completion_tokens=max(self.config.num_predict, 16000))
+            response_format=response_format, max_completion_tokens=self.hosted_tokens())
         choice = completion.choices[0]
         if choice.finish_reason == "length":
             raise ValueError("Output truncated; increase num_predict")

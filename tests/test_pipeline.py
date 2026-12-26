@@ -573,6 +573,19 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             client.ask("jev:x", "Return any JSON", "json")
 
+    def test_hosted_cache_depends_on_the_token_budget(self):
+        sent = []
+        def reply(client, request):
+            sent.append(client.hosted_tokens())
+            return "{}", {}
+        for provider in ("openai", "anthropic"):
+            sent.clear()
+            with patch.object(ModelClient, "_" + provider, reply):
+                for tokens in (4096, 16000, 32000, 32000):
+                    self.config.num_predict = tokens
+                    ModelClient(self.config).ask(provider + ":m", "Return JSON", "json")
+            self.assertEqual(sent, [16000, 32000])
+
     def test_retries(self):
         self.config.retries = 1
         Server.malformed = True
