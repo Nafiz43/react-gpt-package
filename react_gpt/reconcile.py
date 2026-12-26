@@ -1,6 +1,16 @@
 """Per-article ModeX-inspired reconciliation with complete provenance."""
+import re
 from .similarity import complete_linkage
 from .storage import digest
+
+
+NEGATION = re.compile(r"\b(?:not|no|nor|never|cannot|avoid(?:s|ed|ing)?|without)\b(?!\s+only\b)|n['\u2019]t\b", re.IGNORECASE)
+
+
+def negated(action):
+    """Does the action carry a negation? The similarity metric drops these words, so it cannot tell "use X" from "do not use X"."""
+    # ponytail: word presence, not scope. A wrong flag keeps two candidates apart; use an entailment model if that costs support.
+    return bool(NEGATION.search(action))
 
 
 def reconcile(articles, candidates, config, similarity, threshold):
@@ -16,6 +26,11 @@ def reconcile(articles, candidates, config, similarity, threshold):
                 if pool[i]["model"] == pool[j]["model"]:
                     matrix[i][j] *= config.intra_model_alpha
                     matrix[j][i] = matrix[i][j]
+        flags = [negated(r["recommendation"]) for r in pool]
+        for i in range(len(pool)):
+            for j in range(len(pool)):
+                if flags[i] != flags[j]:
+                    matrix[i][j] = -1.0   # below every threshold: opposite actions never merge
         for indices in complete_linkage(matrix, threshold):
             models = sorted({pool[i]["model"] for i in indices})
             if len(models) < config.min_support:
