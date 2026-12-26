@@ -647,6 +647,13 @@ class AlgorithmTests(unittest.TestCase):
                 stats = build_explorer(src, Path(tmp) / "out.html", skip_embed=True)
             self.assertEqual((stats["actionable_count"], stats["dictionary_group_count"]), (2, 1))
             self.assertIn("BAKED_EMBEDDINGS = null", (Path(tmp) / "out.html").read_text())
+            src.write_text(src.read_text().replace("Use X", "</script><script>alert(1)</script>__EDGES_JSON__"))
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                build_explorer(src, Path(tmp) / "out.html", skip_embed=True)
+            page = (Path(tmp) / "out.html").read_text()
+            self.assertNotIn("<script>alert(1)", page)
+            self.assertIn("\\u003c/script\\u003e", page)
+            self.assertIn("__EDGES_JSON__", page)
 
     def test_chunks_preserve_content(self):
         text = "abc def " * 100

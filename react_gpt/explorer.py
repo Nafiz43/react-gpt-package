@@ -17,9 +17,12 @@ import csv
 import json
 import math
 import os
+import re
 from collections import OrderedDict, defaultdict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+
+from .report import script_json
 
 try:
     from tqdm import tqdm
@@ -1339,19 +1342,15 @@ def generate_html(
 ) -> str:
     if node_ids and embeddings_b64 and len(node_ids) == len(embeddings_b64):
         baked = {nid: b64 for nid, b64 in zip(node_ids, embeddings_b64)}
-        baked_json = json.dumps(baked, ensure_ascii=False)
+        baked_json = script_json(baked)
         tqdm.write(f"  Baking {len(baked)} node embeddings into HTML.")
     else:
         baked_json = "null"
         tqdm.write("  No embeddings baked — browser will use keyword search.")
-    return (
-        HTML_TEMPLATE
-        .replace("__NODES_JSON__",       json.dumps(nodes,     ensure_ascii=False))
-        .replace("__NODE_META_JSON__",   json.dumps(node_meta, ensure_ascii=False))
-        .replace("__EDGES_JSON__",       json.dumps(edges,     ensure_ascii=False))
-        .replace("__STATS_JSON__",       json.dumps(stats,     ensure_ascii=False))
-        .replace("__BAKED_EMBEDDINGS__", baked_json)
-    )
+    values = {"__NODES_JSON__": script_json(nodes), "__NODE_META_JSON__": script_json(node_meta),
+              "__EDGES_JSON__": script_json(edges), "__STATS_JSON__": script_json(stats), "__BAKED_EMBEDDINGS__": baked_json}
+    # One pass, so corpus text that looks like a marker is not replaced.
+    return re.sub("|".join(values), lambda m: values[m.group()], HTML_TEMPLATE)
 
 
 def write_html(output_path: Path, html_text: str) -> None:
