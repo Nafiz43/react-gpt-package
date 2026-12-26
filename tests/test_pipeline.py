@@ -351,6 +351,14 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("Final judge", (self.base / "output/report.html").read_text())
         self.assertFalse(any(c["think"] for c in Server.calls))
 
+    def test_judge_always_sees_the_representative_chunk(self):
+        from react_gpt.judge import source_text
+        article = {"text": "a" * 10 + "b" * 10 + "c" * 10}
+        row = {"members": [{"chunk": 0}, {"chunk": 1}, {"chunk": 2}], "centroid_chunk": 2}
+        self.assertEqual(source_text(row, article, 10), "a" * 10 + "\n[...]\n" + "c" * 10)
+        run(self.config)
+        self.assertEqual(read_json(self.base / "output/final_set.json")[0]["centroid_chunk"], 0)
+
     def test_providers_and_jev_contract(self):
         from react_gpt.models import split_model, jev_questions, jev_answer
         self.assertEqual(split_model("qwen3:8b"), ("ollama", "qwen3:8b"))

@@ -11,14 +11,16 @@ MAX_DUPLICATE_CANDIDATES = 5
 
 
 def source_text(row, article, size):
-    """The exact chunks the extraction models read, bounded to two chunk budgets."""
+    """The exact chunks the extraction models read, bounded to two chunk budgets.
+    The chunk of the shown recommendation comes first, so the budget never drops it."""
     pieces = list(chunks(article["text"], size))
     used = sorted({member["chunk"] for member in row.get("members", []) if member.get("chunk") is not None}) or [0]
+    used.sort(key=lambda index: index != row.get("centroid_chunk"))   # stable: the rest stays in article order
     selected = []
     for index in used:
-        if index < len(pieces) and (not selected or sum(map(len, selected)) + len(pieces[index]) <= 2 * size):
-            selected.append(pieces[index])
-    return "\n[...]\n".join(selected)
+        if index < len(pieces) and (not selected or sum(len(pieces[i]) for i in selected) + len(pieces[index]) <= 2 * size):
+            selected.append(index)
+    return "\n[...]\n".join(pieces[index] for index in sorted(selected))
 
 
 def duplicate_candidates(row, rows):

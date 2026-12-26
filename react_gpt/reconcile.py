@@ -43,7 +43,7 @@ def reconcile(articles, candidates, config, similarity, threshold):
                 "support": len(models), "support_fraction": len(models) / len(config.models),
                 "models_present": models, "actionable": item["recommendation"],
                 "impact": item["positive_impact"], "evidence": item["evidence"],
-                "centroid_confidence": item["confidence"],
+                "centroid_confidence": item["confidence"], "centroid_chunk": item.get("chunk"),
                 "avg_confidence": sum(r["confidence"] for r in members) / len(members),
                 "members": members})
     return result
