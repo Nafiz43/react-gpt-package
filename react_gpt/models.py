@@ -166,13 +166,17 @@ class ModelClient:
 
     def list_models(self):
         """Return installed model names from the configured Ollama server."""
+        return sorted(self.model_digests())
+
+    def model_digests(self):
+        """Installed model names with the digest of their weights (None if the server does not report it)."""
         url = self.config.ollama_url.rstrip("/") + "/api/tags"
         try:
             with urllib.request.urlopen(url, timeout=self.config.timeout) as response:
                 models = json.load(response)["models"]
             if not isinstance(models, list) or any(not isinstance(m, dict) or not isinstance(m.get("name"), str) for m in models):
                 raise ValueError("Invalid model list")
-            return sorted({m["name"] for m in models})
+            return {m["name"]: m.get("digest") for m in models}
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise RuntimeError(f"Cannot list models at {url}. Start Ollama (ollama serve) or check the server URL: {exc}") from exc
 
@@ -205,18 +209,22 @@ class ModelClient:
             raise RuntimeError(f"Could not install {model}: {exc}") from exc
 
     def preflight(self, models):
-        """Fail before any slow or paid call: Ollama models installed, SDKs present, keys available."""
+        """Fail before any slow or paid call: Ollama models installed, SDKs present, keys available.
+        Returns {model: weight digest} for the Ollama models."""
+        digests = {}
         local = [split_model(m)[1] for m in models if split_model(m)[0] == "ollama"]
         if local:
-            available = self.list_models()
+            available = self.model_digests()
             missing = [m for m in local if m not in available and m + ":latest" not in available]
             if missing:
                 raise RuntimeError("Models missing from Ollama; pull them first: " + ", ".join(missing))
+            digests = {m: available.get(m) or available.get(m + ":latest") for m in local}
         for provider in sorted({split_model(m)[0] for m in models} - {"ollama"}):
             if provider == "jev":
                 api_key(provider)
             else:
                 self.sdk_client(provider)
+        return {m: d for m, d in digests.items() if d}
 
     def sdk_client(self, provider):
         if provider not in self.sdk:

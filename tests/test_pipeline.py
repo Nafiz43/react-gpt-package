@@ -26,6 +26,7 @@ class Server(http.server.BaseHTTPRequestHandler):
     installed = []
     pulls = []
     pull_error = None
+    digests = {}
 
     def log_message(self, *args):
         pass
@@ -33,7 +34,7 @@ class Server(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(json.dumps({"models": [{"name": m} for m in Server.installed]}).encode())
+        self.wfile.write(json.dumps({"models": [{"name": m, "digest": Server.digests.get(m, "d0")} for m in Server.installed]}).encode())
 
     def do_POST(self):
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -250,6 +251,15 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(len(Server.calls), 2)
         run(self.config)
         self.assertEqual(len(Server.calls), 14)
+
+    def test_changed_ollama_weights_stop_a_resume(self):
+        run(self.config, until="extract")
+        self.assertEqual(read_json(self.base / "output/manifest.json")["model_digests"]["family:a"], "d0")
+        with patch.dict(Server.digests, {"family:a": "d1"}):
+            for _ in range(2):   # the failed attempt must not record the new digest
+                with self.assertRaisesRegex(RuntimeError, "weights changed.*family:a"):
+                    run(self.config)
+        self.assertEqual(run(self.config)["status"], "complete")
 
     def test_malformed_is_failure_not_no_action(self):
         Server.malformed = True
