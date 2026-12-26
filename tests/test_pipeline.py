@@ -481,6 +481,31 @@ class PipelineTests(unittest.TestCase):
         run(self.config)
         self.assertEqual(read_json(self.base / "output/calibration.json")["source"], "benchmark")
 
+    def test_changed_pdf_is_converted_again(self):
+        from react_gpt import preprocess
+        papers, out = self.base / "pdfs", self.base / "md"
+        papers.mkdir()
+        write = lambda name, text: (papers / name).write_text(text)
+        read = lambda: {k: (out / f"{n}.md").read_text() for k, n in read_json(out / "_index.json").items() if (out / f"{n}.md").exists()}
+        def convert():
+            with patch.object(preprocess, "pdf_to_markdown", lambda p: f"# {p.stem}\n---\n" + p.read_text()), \
+                 patch("react_gpt.dedup.pdf_doi", lambda p: ""):
+                preprocess.convert_folder(papers, out)
+        text = " ".join(f"word{i}" for i in range(300))
+        write("a.pdf", text); write("b.pdf", text); write("c.pdf", text + " end")
+        convert()
+        self.assertEqual(set(read()), {"a.pdf"})                       # b is identical, c is near-identical
+        write("b.pdf", " ".join(f"other{i}" for i in range(300)))
+        convert()
+        self.assertEqual(set(read()), {"a.pdf", "b.pdf"})
+        write("a.pdf", " ".join(f"new{i}" for i in range(300)))
+        convert()
+        self.assertEqual(set(read()), {"a.pdf", "b.pdf", "c.pdf"})     # c no longer duplicates a
+        self.assertIn("new1 ", read()["a.pdf"])
+        before = {p.name: p.stat().st_mtime_ns for p in out.glob("*.md")}
+        convert()
+        self.assertEqual({p.name: p.stat().st_mtime_ns for p in out.glob("*.md")}, before)
+
     def test_run_lock(self):
         out = Path(self.config.output)
         out.mkdir()

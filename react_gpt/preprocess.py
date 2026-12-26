@@ -84,6 +84,36 @@ def _log_duplicates(out, rows):
         w.writerows(rows)
 
 
+def _forget(out, changed, index):
+    """Remove the output of PDFs whose content changed, and bring back articles archived as copies of them."""
+    import csv
+    dup_dir, log_file, doi_file = out / "_duplicates", out / "_duplicates.csv", out / "_doi.json"
+    for key in changed & set(index):
+        for stale in (out / f"{index[key]}.md", dup_dir / f"{index[key]}.md"):
+            stale.unlink(missing_ok=True)
+    if doi_file.exists():
+        dois = json.loads(doi_file.read_text(encoding="utf-8"))
+        write_text(doi_file, json.dumps({k: v for k, v in dois.items() if k not in changed}, indent=2, ensure_ascii=False))
+    if not log_file.exists():
+        return
+    with open(log_file, encoding="utf-8", newline="") as h:
+        rows = list(csv.DictReader(h))
+    keep = []
+    for r in rows:
+        original = r["duplicate_of"].split(".md (", 1)[-1].removesuffix(")") if r["number"] else r["duplicate_of"]
+        if r["file"] in changed:
+            continue
+        if original in changed:
+            archived = dup_dir / f"{r['number']}.md"
+            if r["number"] and archived.exists():
+                archived.rename(out / archived.name)
+            continue
+        keep.append(list(r.values()))
+    log_file.unlink()
+    if keep:
+        _log_duplicates(out, keep)
+
+
 def convert_folder(papers, out, skip_existing=True, workers=1, dedup=True, timeout=600):
     """Convert every PDF under `papers` into OUT/N.md, then remove duplicate articles.
     Returns (success, skipped, failed).
@@ -102,9 +132,12 @@ def convert_folder(papers, out, skip_existing=True, workers=1, dedup=True, timeo
     pdfs = sorted(papers.rglob("*.pdf"), key=lambda p: (p.parent.name, p.name))
     log.info("Found %d PDF(s) under %s", len(pdfs), papers)
     keys = [str(p.relative_to(papers)) for p in pdfs]
-    for key in keys:                                   # 1a. hash every file once (cached in _hashes.json)
-        if key not in hashes:
-            hashes[key] = _sha256(papers / key)
+    current = {key: _sha256(papers / key) for key in keys}   # 1a. hash every file, so a replaced PDF is noticed
+    changed = {key for key in keys if hashes.get(key, current[key]) != current[key]}
+    if changed:
+        log.info("%d PDF(s) changed since the last run; converting again", len(changed))
+        _forget(out, changed, index)
+    hashes.update(current)
     by_hash = {}
     for key in sorted((k for k in keys if k in index), key=index.get):   # already-indexed files first
         by_hash.setdefault(hashes[key], key)
