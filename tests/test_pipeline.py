@@ -489,6 +489,18 @@ class PipelineTests(unittest.TestCase):
         self.config.min_support = 2
         self.assertEqual(len(reconcile([article], pool, self.config, Metric(), .8)), 1)
 
+    def test_opposite_actions_never_merge(self):
+        article = load_corpus(self.config)[0]
+        def support(*actions):
+            pool = [dict(article_id=article["article_id"], model=m, candidate_id=m, recommendation=a, positive_impact="Lowers risk.",
+                         evidence="The trial reported it.", confidence=.8) for m, a in zip(("family:a", "family:b"), actions)]
+            return sorted(r["support"] for r in reconcile([article], pool, self.config, Similarity("lexical"), .65))
+        self.assertEqual(support("Use antibiotics routinely", "Do not use antibiotics routinely"), [1, 1])
+        self.assertEqual(support("Operate with heparin", "Don\u2019t operate with heparin"), [1, 1])
+        self.assertEqual(support("Do not use antibiotics routinely", "Never use antibiotics routinely"), [2])
+        self.assertEqual(support("Use antibiotics routinely", "Use antibiotics routinely"), [2])
+        self.assertEqual(support("Use not only antibiotics routinely", "Use antibiotics routinely"), [2])
+
     def test_generic_json_kind_cached_and_checked(self):
         client = ModelClient(self.config)
         schema = {"type": "object", "properties": {"recommendations": {"type": "array"}}, "required": ["recommendations"]}
