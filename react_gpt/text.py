@@ -72,6 +72,17 @@ _FUZZY_SECTION_RE = re.compile(
     flags=re.IGNORECASE,
 )
 
+# Headings of the article body. Text that follows one of these is never "trailing".
+_MAIN_SECTION_RE = re.compile(
+    r"^[\s#*_]*(?:(?:[0-9]+(?:\.[0-9]+)*|[IVX]+)[.)\s]\s*)?[*_]*"
+    r"(?:introduction|background|(?:(?:materials?|patients?|subjects?)\s+and\s+)?methods?(?:\s+and\s+materials?)?|methodology"
+    r"|experimental\s+(?:section|procedures?)|results?(?:\s+and\s+discussions?)?|findings"
+    r"|discussions?(?:\s+and\s+conclusions?)?|conclusions?)"
+    r"[\s*_:.]*$",
+    flags=re.IGNORECASE,
+)
+_REFERENCE_SECTION_RE = re.compile(r"references?\b|literature\s+cited|bibliography|works\s+cited|citations?\b", re.IGNORECASE)
+
 # ---------------------------------------------------------------------------
 # Header / footer noise
 # ---------------------------------------------------------------------------
@@ -214,26 +225,33 @@ def remove_pipe_flood(text: str) -> str:
 
 def truncate_at_trailing_sections(text: str) -> str:
     """
-    Remove everything from the first trailing section heading onward.
+    Remove trailing sections (references, funding, ethics, ...).
+    After the last body heading, cut everything from the first such heading onward. Before it (an ethics
+    note inside Methods, references placed ahead of Methods), drop only that section: up to the next
+    heading, or for a reference list up to the next body heading.
     Handles plain / ALL-CAPS / numbered / markdown-heading / bold variants,
     plus fuzzy bare-keyword match for headings left alone after noise stripping.
     """
     lines = text.splitlines()
-    cut_at: Optional[int] = None
+    last_main = max((i for i, line in enumerate(lines) if _MAIN_SECTION_RE.match(line)), default=-1)
+    kept, skipping = [], None   # skipping: None, "section" or "references"
 
     for i, line in enumerate(lines):
         stripped = line.strip()
-        if not stripped:
-            continue
-        if (
+        if stripped and (
             _STRIP_SECTION_RE.match(line)
             or _INLINE_SECTION_RE.match(line)
             or _FUZZY_SECTION_RE.match(stripped)
         ):
-            cut_at = i
-            break
+            if i > last_main:
+                break
+            skipping = "references" if _REFERENCE_SECTION_RE.search(line) else "section"
+        elif _MAIN_SECTION_RE.match(line) or (skipping == "section" and re.match(r"\s*(?:#{1,6}\s|\*\*[^*]+\*\*\s*$)", line)):
+            skipping = None
+        if not skipping:
+            kept.append(line)
 
-    return "\n".join(lines[:cut_at]) if cut_at is not None else text
+    return "\n".join(kept)
 
 
 def clean_excessive_whitespace(text: str) -> str:
