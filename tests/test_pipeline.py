@@ -457,6 +457,13 @@ class PipelineTests(unittest.TestCase):
         self.config.corpus = str(file)
         self.assertEqual(load_corpus(self.config)[0]["text"], "Article")
 
+    def test_preprocess_output_is_a_valid_corpus(self):
+        (self.corpus / "_duplicates").mkdir()
+        (self.corpus / "_duplicates/2.md").write_text("# A study\nArchived copy")
+        (self.corpus / "_duplicates.csv").write_text("file,number,duplicate_of,reason,score\nb.pdf,2,1.md (a.pdf),same DOI,1.0\n")
+        (self.corpus / "_index.json").write_text("{}")
+        self.assertEqual([a["source"] for a in load_corpus(self.config)], ["article.md"])
+
     def test_calibration(self):
         path = self.base / "benchmark.csv"
         path.write_text("sentence1,sentence2,label\nmentor contributors,mentor contributors,1\nmentor contributors,automate testing,0\n")
