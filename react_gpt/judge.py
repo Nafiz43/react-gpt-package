@@ -40,8 +40,8 @@ def checks(row, candidates, categories):
             "question": "Does the recommended action follow from the stated evidence, without extrapolating beyond its findings or scope?",
             "options": YES_NO_UNSURE},
         "category_fit": {
-            "question": ("Are the assigned categories " + json.dumps(assigned) + " appropriate for this action, with no clearly applicable category missing?"
-                         if assigned else "The action has no category. Is that appropriate (no listed category applies)?"),
+            "question": ("Are the assigned categories " + json.dumps(assigned) + " appropriate for this action, with no other clearly applicable category from the <categories> list missing?"
+                         if assigned else "The action has no category. Is that appropriate (no category in the <categories> list applies)?"),
             "options": YES_NO_UNSURE},
         "duplicate_of": {
             "question": "Is this recommendation a near-duplicate (same action, same intent) of one of the other recommendations listed?",
@@ -57,6 +57,7 @@ def judge_rows(rows, articles, categories, config, client):
         prompt = (DATA_RULE + " You are the final reviewer of an evidence-based recommendation extracted from a research article.\n"
                   "<recommendation>\n" + json.dumps({k: row[k] for k in ("actionable", "impact", "evidence")}, ensure_ascii=False)
                   + "\n</recommendation>\n<source>\n" + source_text(row, by_id[row["article_id"]], config.chunk_chars) + "\n</source>\n"
+                  + "<categories>\n" + json.dumps(categories, ensure_ascii=False) + "\n</categories>\n"
                   + "<other_recommendations>\n" + json.dumps({k: r["actionable"] for k, r in candidates.items()}, ensure_ascii=False)
                   + "\n</other_recommendations>\nAnswer each check:\n"
                   + "\n".join(f"- {key}: {spec['question']} Options: {', '.join(spec['options'])}" for key, spec in questions.items())
