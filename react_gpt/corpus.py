@@ -13,9 +13,13 @@ from .storage import digest, write_json, read_json
 SUPPORTED = {".pdf", ".md", ".txt", ".csv", ".jsonl"}
 
 
+DUPLICATES = {"_duplicates", "_duplicates.csv"}   # written by react_gpt.preprocess: the log and the archived copies
+
+
 def discover(corpus):
     path = Path(corpus)
-    files = sorted(p for p in path.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED) if path.is_dir() else [path]
+    files = sorted(p for p in path.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED
+                   and not DUPLICATES & set(p.relative_to(path).parts)) if path.is_dir() else [path]
     if not files or any(p.suffix.lower() not in SUPPORTED for p in files):
         raise ValueError("No supported corpus files (PDF, MD, TXT, CSV, JSONL)")
     return files
