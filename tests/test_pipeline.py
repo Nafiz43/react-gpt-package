@@ -574,6 +574,15 @@ class AlgorithmTests(unittest.TestCase):
                                             "| TP53 | KRAS |", "| BRCA1 | x |", "# Results", "Next one."])
         self.assertEqual(co_mentions(["MLH1 with\nMSH6 here."], {"MLH1", "MSH6"}), {("MLH1", "MSH6"): {0}})
 
+    def test_trailing_sections_keep_the_article_body(self):
+        from react_gpt.text import truncate_at_trailing_sections as cut
+        body = "# T\n## Methods\nA\n### Ethics approval\nIRB\n### Statistics\nS\n## Results\nB\n## Discussion\nC"
+        self.assertEqual(cut(body + "\n## Funding\nNIH\n## References\n1. Foo\n## Extra\nD"), body.replace("### Ethics approval\nIRB\n", ""))
+        # Methods after the references: the reference list goes, the body stays.
+        self.assertEqual(cut("Results\nB\nReferences\n1. Foo\n## Not a body heading\n2. Bar\nMethods\nA\nReferences\n3. Baz"), "Results\nB\nMethods\nA")
+        self.assertEqual(cut("no headings"), "no headings")
+        self.assertEqual(cut("text\nReferences\n1. Foo"), "text")
+
     def test_dedup_rules(self):
         from react_gpt.dedup import find_duplicates
         body = " ".join(f"word{i} gene{i % 7} survival{i % 5}" for i in range(400))
