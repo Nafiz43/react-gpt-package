@@ -81,6 +81,10 @@ _MAIN_SECTION_RE = re.compile(
     r"[\s*_:.]*$",
     flags=re.IGNORECASE,
 )
+_RESULT_SECTION_RE = re.compile(r"results?|findings|discussions?|conclusions?", re.IGNORECASE)
+_APPENDIX_RE = re.compile(r"[\s#*_]*(?:(?:\d+|[IVX]+)[.)\s]\s*)?[*_]*"
+                          r"(?:appendi(?:x|ces)(?:\s+[A-Z0-9]{1,3})?(?:\s*[:.]\s.*)?|supplement(?:ary|al)\s+(?:materials?|data|information)|supporting\s+information)[\s*_:.]*$",
+                          re.IGNORECASE)
 _REFERENCE_SECTION_RE = re.compile(r"references?\b|literature\s+cited|bibliography|works\s+cited|citations?\b", re.IGNORECASE)
 
 # ---------------------------------------------------------------------------
@@ -234,10 +238,12 @@ def truncate_at_trailing_sections(text: str) -> str:
     """
     lines = text.splitlines()
     last_main = max((i for i, line in enumerate(lines) if _MAIN_SECTION_RE.match(line)), default=-1)
-    kept, skipping = [], None   # skipping: None, "section" or "references"
+    kept, skipping, body = [], None, False   # skipping: None, "section" or "references"
 
     for i, line in enumerate(lines):
         stripped = line.strip()
+        if body and _APPENDIX_RE.match(line):   # an appendix can have its own Methods and Results
+            break
         if stripped and (
             _STRIP_SECTION_RE.match(line)
             or _INLINE_SECTION_RE.match(line)
@@ -248,6 +254,7 @@ def truncate_at_trailing_sections(text: str) -> str:
             skipping = "references" if _REFERENCE_SECTION_RE.search(line) else "section"
         elif _MAIN_SECTION_RE.match(line) or (skipping == "section" and re.match(r"\s*(?:#{1,6}\s|\*\*[^*]+\*\*\s*$)", line)):
             skipping = None
+            body = body or bool(_RESULT_SECTION_RE.search(line))
         if not skipping:
             kept.append(line)
 

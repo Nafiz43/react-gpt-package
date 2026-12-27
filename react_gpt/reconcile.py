@@ -4,7 +4,7 @@ from .similarity import complete_linkage
 from .storage import digest
 
 
-NEGATION = re.compile(r"\b(?:not|no|nor|never|cannot|avoid(?:s|ed|ing)?|without)\b(?!\s+only\b)|n['\u2019]t\b", re.IGNORECASE)
+NEGATION = re.compile(r"\b(?:not|no|nor|never|cannot|avoid(?:s|ed|ing)?|without(?!\s+(?:delay|hesitation|exception|interruption|fail)\b))\b(?!\s+only\b|\s+later\s+than\b)|n['\u2019]t\b", re.IGNORECASE)
 
 
 def negated(action):
