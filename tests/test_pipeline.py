@@ -665,7 +665,10 @@ class AlgorithmTests(unittest.TestCase):
         self.assertEqual(cut(body + "\n## Funding\nNIH\n## References\n1. Foo\n## Extra\nD"), body.replace("### Ethics approval\nIRB\n", ""))
         # Methods after the references: the reference list goes, the body stays.
         self.assertEqual(cut("Results\nB\nReferences\n1. Foo\n## Not a body heading\n2. Bar\nMethods\nA\nReferences\n3. Baz"), "Results\nB\nMethods\nA")
-        self.assertEqual(cut("Results\nB\nReferences\n1. Foo\nAppendix\nMethods\nX\nResults\nY"), "Results\nB")
+        for end in ("Appendix", "## Appendix A: Search terms", "Supplementary material", "**Supporting Information**"):
+            self.assertEqual(cut(f"Results\nB\nReferences\n1. Foo\n{end}\nMethods\nX\nResults\nY"), "Results\nB", end)
+        # A note in the front matter does not end the article.
+        self.assertEqual(cut("Supplementary information\nonline\nMethods\nA\nResults\nB"), "Methods\nA\nResults\nB")
         self.assertEqual(cut("no headings"), "no headings")
         self.assertEqual(cut("text\nReferences\n1. Foo"), "text")
 
