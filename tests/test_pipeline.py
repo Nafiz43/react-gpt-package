@@ -559,6 +559,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(support("Do not use antibiotics routinely", "Never use antibiotics routinely"), [2])
         self.assertEqual(support("Use antibiotics routinely", "Use antibiotics routinely"), [2])
         self.assertEqual(support("Use not only antibiotics routinely", "Use antibiotics routinely"), [2])
+        self.assertEqual(support("Mentor new contributors without delay", "Mentor new contributors promptly"), [2])
 
     def test_generic_json_kind_cached_and_checked(self):
         client = ModelClient(self.config)
@@ -664,6 +665,7 @@ class AlgorithmTests(unittest.TestCase):
         self.assertEqual(cut(body + "\n## Funding\nNIH\n## References\n1. Foo\n## Extra\nD"), body.replace("### Ethics approval\nIRB\n", ""))
         # Methods after the references: the reference list goes, the body stays.
         self.assertEqual(cut("Results\nB\nReferences\n1. Foo\n## Not a body heading\n2. Bar\nMethods\nA\nReferences\n3. Baz"), "Results\nB\nMethods\nA")
+        self.assertEqual(cut("Results\nB\nReferences\n1. Foo\nAppendix\nMethods\nX\nResults\nY"), "Results\nB")
         self.assertEqual(cut("no headings"), "no headings")
         self.assertEqual(cut("text\nReferences\n1. Foo"), "text")
 
